@@ -1,36 +1,31 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 主動透視｜台灣主動式 ETF 持股異動追蹤
 
-## Getting Started
+以 Next.js 追蹤台灣主動式 ETF 每日公開持股，透過最近兩筆持倉的增減張數，透視經理人買賣動向。
 
-First, run the development server:
+## 功能
+
+- **市場脈動**：跨 ETF 當日加碼／減碼排行、共同持股
+- **ETF 日報**：單檔最近兩筆持倉比對（加碼、減碼、出清、新建倉）
+- **個股雷達**：掃描規模前列台股主動 ETF，看誰在買／賣該股
+- **盤後報價**：證交所／櫃買收盤價與成交量（流動性參考）
+
+## 資料來源
+
+| 來源 | 用途 |
+|------|------|
+| [HiStock 主動式 ETF 觀測站](https://histock.tw/stock/active-etf.aspx) | 規模、共同持股、加碼排行、最近兩筆持倉比對 |
+| [MoneyDJ ETF 持股](https://www.moneydj.com/) | 最新持股明細（投信公告轉載） |
+| [證交所 OpenAPI](https://openapi.twse.com.tw/)／櫃買 | 盤後股價與成交量 |
+
+> 增減張數由公開持倉快照差異推估，不代表實際成交價格或時間。
+
+## 啟動
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+開啟 [http://localhost:3000](http://localhost:3000)。
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+資料快取約 30 分鐘（`revalidate = 1800`）。

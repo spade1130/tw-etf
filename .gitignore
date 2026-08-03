@@ -23,6 +23,17 @@
 # misc
 .DS_Store
 *.pem
+/debug-*.html
+/etfortune.html
+/etf-product.js
+/ajax*.json
+/ajax*.html
+/mdj-basic.html
+/twse*.json
+/home.html
+/overview.json
+/etf.json
+/etfpage.html
 
 # debug
 npm-debug.log*
