@@ -44,6 +44,8 @@ export type StockQuote = {
   volumeShares: number | null;
   volumeLots: number | null;
   turnover: number | null;
+  /** Trade date of this quote, YYYY/MM/DD */
+  asOf: string | null;
 };
 
 export type OverviewPayload = {
@@ -62,6 +64,10 @@ export type EtfDetailPayload = {
   name: string;
   holdingsDate: string | null;
   compareNote: string | null;
+  /** HiStock scale date for 規模 */
+  scaleDate: string | null;
+  /** ETF quote trade date (收盤), YYYY/MM/DD */
+  quoteAsOf: string | null;
   holdings: HoldingChange[];
   buys: HoldingChange[];
   sells: HoldingChange[];
@@ -83,6 +89,12 @@ export type StockRadarPayload = {
   stockCode: string;
   stockName: string;
   quote: StockQuote | null;
+  /** Quote trade date (收盤／漲跌／成交量), YYYY/MM/DD */
+  quoteAsOf: string | null;
+  /** HiStock latest holdings date for 淨增減／進出明細 */
+  holdingsDate: string | null;
+  /** HiStock compare-date note when available */
+  compareNote: string | null;
   moves: Array<{
     etfCode: string;
     etfName: string;

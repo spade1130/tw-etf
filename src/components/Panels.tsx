@@ -197,32 +197,49 @@ export function HoldingsTabs({
   sells,
   holdings,
   quotes,
+  holdingsDate,
+  quoteAsOf,
 }: {
   buys: HoldingChange[];
   sells: HoldingChange[];
   holdings: HoldingChange[];
   quotes: Record<string, StockQuote>;
+  holdingsDate?: string | null;
+  quoteAsOf?: string | null;
 }) {
+  const holdingsHint = holdingsDate ? `持倉日 ${holdingsDate}` : null;
+  const quoteHint = quoteAsOf ? `個股報價日 ${quoteAsOf}` : null;
+  const dateSuffix = [holdingsHint, quoteHint].filter(Boolean).join(" · ");
+
   return (
     <div className="holdings-stack">
       <section className="panel buy">
         <div className="panel-head">
           <h2>經理人加碼／新建倉</h2>
-          <p>股數增加的標的，依增減張數排序。</p>
+          <p>
+            股數增加的標的，依增減張數排序。
+            {dateSuffix ? ` ${dateSuffix}` : ""}
+          </p>
         </div>
         <HoldingsTable rows={buys} quotes={quotes} />
       </section>
       <section className="panel sell">
         <div className="panel-head">
           <h2>經理人減碼／出清</h2>
-          <p>股數減少的標的，依減碼張數排序。</p>
+          <p>
+            股數減少的標的，依減碼張數排序。
+            {dateSuffix ? ` ${dateSuffix}` : ""}
+          </p>
         </div>
         <HoldingsTable rows={sells} quotes={quotes} />
       </section>
       <section className="panel">
         <div className="panel-head">
           <h2>完整持倉比對</h2>
-          <p>含持平部位，方便核對最新與前次股數。</p>
+          <p>
+            含持平部位，方便核對最新與前次股數。
+            {dateSuffix ? ` ${dateSuffix}` : ""}
+          </p>
         </div>
         <HoldingsTable rows={holdings} quotes={quotes} showAll />
       </section>
@@ -325,7 +342,12 @@ function HoldingsTable({
 export function StatStrip({
   items,
 }: {
-  items: Array<{ label: string; value: string; tone?: "up" | "down" | "neutral" }>;
+  items: Array<{
+    label: string;
+    value: string;
+    hint?: string | null;
+    tone?: "up" | "down" | "neutral";
+  }>;
 }) {
   return (
     <div className="stat-strip">
@@ -333,6 +355,7 @@ export function StatStrip({
         <div key={item.label} className={`stat ${item.tone ?? "neutral"}`}>
           <span className="stat-label">{item.label}</span>
           <span className="stat-value">{item.value}</span>
+          {item.hint ? <span className="stat-hint">{item.hint}</span> : null}
         </div>
       ))}
     </div>

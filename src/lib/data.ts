@@ -91,18 +91,22 @@ export async function getEtfDetail(code: string): Promise<EtfDetailPayload> {
       ? etfMeta.closePrice
       : null;
 
+  const closePrice = histockClose ?? etfQuote?.close ?? null;
+
   return {
     code: upper,
     name: histock.name || etfMeta?.name || etfQuote?.name || upper,
     holdingsDate: histock.holdingsDate,
     compareNote: histock.compareNote,
+    scaleDate: overview?.scaleDate ?? null,
+    quoteAsOf: etfQuote?.asOf ?? null,
     holdings: histock.holdings,
     buys,
     sells,
     moneyDjDate: moneyDj.date,
     moneyDjHoldings: moneyDj.holdings,
     aumYi: histockAum ?? aumMap[upper] ?? null,
-    closePrice: histockClose ?? etfQuote?.close ?? null,
+    closePrice,
     quotes,
     sources: [
       "HiStock（最近兩筆持倉比對）",
@@ -146,13 +150,13 @@ export async function getStockRadar(stockCode: string): Promise<StockRadarPayloa
       try {
         const diff = await fetchHistockEtfDiff(etf.code);
         const hit = diff.holdings.find((h) => h.stockCode === code);
-        return hit
-          ? {
-              etfCode: etf.code,
-              etfName: etf.name,
-              holding: hit,
-            }
-          : null;
+        return {
+          etfCode: etf.code,
+          etfName: etf.name,
+          holdingsDate: diff.holdingsDate,
+          compareNote: diff.compareNote,
+          holding: hit ?? null,
+        };
       } catch {
         return null;
       }
@@ -160,27 +164,37 @@ export async function getStockRadar(stockCode: string): Promise<StockRadarPayloa
   );
 
   const moves = diffs
-    .filter((d): d is NonNullable<typeof d> => Boolean(d))
+    .filter((d): d is NonNullable<typeof d> => Boolean(d?.holding))
     .map((d) => ({
       etfCode: d.etfCode,
       etfName: d.etfName,
-      shares: d.holding.shares,
-      prevShares: d.holding.prevShares,
-      sharesDelta: d.holding.sharesDelta,
-      lotsDelta: d.holding.lotsDelta,
-      weightPct: d.holding.weightPct,
-      action: d.holding.action,
+      shares: d.holding!.shares,
+      prevShares: d.holding!.prevShares,
+      sharesDelta: d.holding!.sharesDelta,
+      lotsDelta: d.holding!.lotsDelta,
+      weightPct: d.holding!.weightPct,
+      action: d.holding!.action,
     }))
     .sort((a, b) => Math.abs(b.sharesDelta) - Math.abs(a.sharesDelta));
 
   const quote = await fetchQuote(code);
   const stockName =
-    diffs.find((d) => d)?.holding.stockName ?? quote?.name ?? code;
+    diffs.find((d) => d?.holding)?.holding?.stockName ?? quote?.name ?? code;
+
+  const holdingsDate =
+    diffs.find((d) => d?.holdingsDate)?.holdingsDate ??
+    overview.holdingsDate ??
+    null;
+  const compareNote =
+    diffs.find((d) => d?.compareNote)?.compareNote ?? null;
 
   return {
     stockCode: code,
     stockName,
     quote,
+    quoteAsOf: quote?.asOf ?? null,
+    holdingsDate,
+    compareNote,
     moves,
     netLots: moves.reduce((sum, m) => sum + m.lotsDelta, 0),
     buyEtfCount: moves.filter((m) => m.sharesDelta > 0).length,

@@ -20,6 +20,22 @@ export default async function StockPage({ params }: Props) {
   }
 
   const q = data.quote;
+  const quoteHint = data.quoteAsOf ? `資料日 ${data.quoteAsOf}` : null;
+  const holdingsHint = data.holdingsDate ? `持倉日 ${data.holdingsDate}` : null;
+  const holdingsSubtitle = [
+    `加碼 ${data.buyEtfCount} 檔 · 減碼 ${data.sellEtfCount} 檔（掃描規模前段台股主動 ETF）`,
+    holdingsHint,
+    data.compareNote,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const dateNote = [
+    holdingsHint ? `${holdingsHint}（淨增減／進出明細）` : null,
+    data.quoteAsOf ? `報價日 ${data.quoteAsOf}（收盤／漲跌／成交量）` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div className="shell page-stack page-top">
@@ -41,12 +57,16 @@ export default async function StockPage({ params }: Props) {
           <p className="lede tight">
             彙整規模前列台股主動式 ETF 對此標的的最近兩筆持倉差，掌握誰在買、誰在賣。
           </p>
+          <p className="lede tight">
+            {dateNote ? ` ${dateNote}。` : ""}
+          </p>
         </div>
         <StatStrip
           items={[
             {
               label: "收盤",
               value: formatPrice(q?.close),
+              hint: quoteHint,
             },
             {
               label: "漲跌",
@@ -60,16 +80,19 @@ export default async function StockPage({ params }: Props) {
                   : (q?.change ?? 0) < 0
                     ? "down"
                     : "neutral",
+              hint: quoteHint,
             },
             {
               label: "成交量",
               value: q?.volumeLots != null ? formatLots(q.volumeLots) : "—",
+              hint: quoteHint,
             },
             {
               label: "淨增減",
               value: formatLots(data.netLots, true),
               tone:
                 data.netLots > 0 ? "up" : data.netLots < 0 ? "down" : "neutral",
+              hint: holdingsHint,
             },
           ]}
         />
@@ -78,10 +101,7 @@ export default async function StockPage({ params }: Props) {
       <section className="panel">
         <div className="panel-head">
           <h2>主動式 ETF 進出明細</h2>
-          <p>
-            加碼 {data.buyEtfCount} 檔 · 減碼 {data.sellEtfCount} 檔（掃描規模前段台股主動
-            ETF）
-          </p>
+          <p>{holdingsSubtitle}</p>
         </div>
         <div className="table-wrap">
           <table>
@@ -145,8 +165,11 @@ export default async function StockPage({ params }: Props) {
       </section>
 
       <p className="source-line">
-        更新於 {new Date(data.fetchedAt).toLocaleString("zh-TW")} · HiStock 持倉比對 ·
-        證交所／櫃買盤後報價
+        更新於 {new Date(data.fetchedAt).toLocaleString("zh-TW")}
+        {data.quoteAsOf ? ` · 報價日 ${data.quoteAsOf}` : ""}
+        {data.holdingsDate ? ` · 持倉日 ${data.holdingsDate}` : ""}
+        {" · "}
+        HiStock 持倉比對 · 證交所／櫃買盤後報價
       </p>
     </div>
   );

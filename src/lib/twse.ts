@@ -1,4 +1,4 @@
-import { FETCH_HEADERS, parseNumber } from "./format";
+import { FETCH_HEADERS, formatTradeDate, parseNumber } from "./format";
 import type { StockQuote } from "./types";
 
 const TWSE_DAY_ALL =
@@ -11,6 +11,7 @@ const MIS_STOCK_INFO =
 const REVALIDATE = 1800;
 
 type TwseRow = {
+  Date?: string;
   Code?: string;
   Name?: string;
   ClosingPrice?: string;
@@ -20,6 +21,7 @@ type TwseRow = {
 };
 
 type TpexRow = {
+  Date?: string;
   SecuritiesCompanyCode?: string;
   CompanyName?: string;
   Close?: string;
@@ -39,6 +41,7 @@ type MisRow = {
   v?: string;
   a?: string;
   b?: string;
+  d?: string;
 };
 
 let cache:
@@ -60,6 +63,7 @@ function toQuoteFromTwse(row: TwseRow): StockQuote | null {
     volumeShares,
     volumeLots: volumeShares != null ? volumeShares / 1000 : null,
     turnover: parseNumber(row.TradeValue ?? null),
+    asOf: formatTradeDate(row.Date),
   };
 }
 
@@ -75,6 +79,7 @@ function toQuoteFromTpex(row: TpexRow): StockQuote | null {
     volumeShares,
     volumeLots: volumeShares != null ? volumeShares / 1000 : null,
     turnover: parseNumber(row.TransactionAmount ?? null),
+    asOf: formatTradeDate(row.Date),
   };
 }
 
@@ -110,6 +115,7 @@ function toQuoteFromMis(row: MisRow): StockQuote | null {
     volumeShares,
     volumeLots: volumeShares != null ? volumeShares / 1000 : null,
     turnover: null,
+    asOf: formatTradeDate(row.d),
   };
 }
 

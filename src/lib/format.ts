@@ -85,6 +85,27 @@ export function isTaiwanEquityActiveEtf(code: string): boolean {
   return /^[0-9]{4,5}A$/i.test(code);
 }
 
+/** Normalize TWSE/TPEx ROC dates (1150731) or MIS YYYYMMDD into YYYY/MM/DD. */
+export function formatTradeDate(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length === 7) {
+    const year = Number(digits.slice(0, 3)) + 1911;
+    const month = digits.slice(3, 5);
+    const day = digits.slice(5, 7);
+    if (!year || !month || !day) return null;
+    return `${year}/${month}/${day}`;
+  }
+  if (digits.length === 8) {
+    return `${digits.slice(0, 4)}/${digits.slice(4, 6)}/${digits.slice(6, 8)}`;
+  }
+  const slash = raw.match(/(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);
+  if (slash) {
+    return `${slash[1]}/${slash[2].padStart(2, "0")}/${slash[3].padStart(2, "0")}`;
+  }
+  return null;
+}
+
 export const FETCH_HEADERS = {
   "User-Agent":
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
