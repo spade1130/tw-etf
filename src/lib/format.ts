@@ -35,12 +35,13 @@ export function formatShares(shares: number, withSign = false): string {
   return body;
 }
 
-export function formatYi(value: number): string {
+export function formatYi(value: number | null | undefined): string {
+  if (value == null || Number.isNaN(value) || value <= 0) return "—";
   return `${value.toLocaleString("zh-TW", { maximumFractionDigits: 2 })} 億`;
 }
 
 export function formatPrice(value: number | null | undefined): string {
-  if (value == null || Number.isNaN(value)) return "—";
+  if (value == null || Number.isNaN(value) || value <= 0) return "—";
   return value.toLocaleString("zh-TW", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,

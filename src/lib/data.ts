@@ -14,37 +14,42 @@ const FOCUS_ETF_LIMIT = 12;
 
 export async function getOverview(): Promise<OverviewPayload> {
   const overview = await fetchHistockOverview();
-  const needsAum = overview.etfs.every((e) => !e.aumYi) ||
-    overview.etfs.filter((e) => e.aumYi > 0).length < 3;
+  // HiStock often shows 0 for newly listed ETFs; always backfill those from TWSE.
+  const missingAumCodes = overview.etfs
+    .filter((e) => !(e.aumYi > 0) && isTaiwanEquityActiveEtf(e.code))
+    .map((e) => e.code);
 
   const [quotes, aumMap] = await Promise.all([
     fetchQuotes(overview.etfs.map((e) => e.code)),
-    needsAum
-      ? fetchTwseEtfAum(
-          overview.etfs
-            .filter((e) => isTaiwanEquityActiveEtf(e.code))
-            .slice(0, 18)
-            .map((e) => e.code),
-        ).catch(() => ({} as Record<string, number>))
+    missingAumCodes.length
+      ? fetchTwseEtfAum(missingAumCodes).catch(
+          () => ({} as Record<string, number>),
+        )
       : Promise.resolve({} as Record<string, number>),
   ]);
 
+  const usedTwseAum = missingAumCodes.some((c) => aumMap[c] != null);
+
   const etfs = overview.etfs
-    .map((etf) => ({
-      ...etf,
-      aumYi: etf.aumYi > 0 ? etf.aumYi : (aumMap[etf.code] ?? 0),
-      closePrice: etf.closePrice ?? quotes[etf.code]?.close ?? null,
-      name: quotes[etf.code]?.name?.startsWith("主動")
-        ? quotes[etf.code].name
-        : etf.name,
-    }))
+    .map((etf) => {
+      const histockClose =
+        etf.closePrice != null && etf.closePrice > 0 ? etf.closePrice : null;
+      return {
+        ...etf,
+        aumYi: etf.aumYi > 0 ? etf.aumYi : (aumMap[etf.code] ?? 0),
+        closePrice: histockClose ?? quotes[etf.code]?.close ?? null,
+        name: quotes[etf.code]?.name?.startsWith("主動")
+          ? quotes[etf.code].name
+          : etf.name,
+      };
+    })
     .sort((a, b) => b.aumYi - a.aumYi || a.code.localeCompare(b.code))
     .map((etf, i) => ({ ...etf, rank: i + 1 }));
 
   return {
     ...overview,
     etfs,
-    sources: needsAum
+    sources: usedTwseAum
       ? [...overview.sources, "證交所 ETF e添富（資產規模）"]
       : overview.sources,
   };
@@ -52,10 +57,12 @@ export async function getOverview(): Promise<OverviewPayload> {
 
 export async function getEtfDetail(code: string): Promise<EtfDetailPayload> {
   const upper = code.toUpperCase();
-  const [overview, histock, moneyDj] = await Promise.all([
+  const [overview, histock, moneyDj, etfQuote, aumMap] = await Promise.all([
     fetchHistockOverview().catch(() => null),
     fetchHistockEtfDiff(upper),
     fetchMoneyDjHoldings(upper).catch(() => ({ date: null, holdings: [] })),
+    fetchQuote(upper),
+    fetchTwseEtfAum([upper]).catch(() => ({} as Record<string, number>)),
   ]);
 
   const etfMeta = overview?.etfs.find((e) => e.code === upper);
@@ -76,9 +83,17 @@ export async function getEtfDetail(code: string): Promise<EtfDetailPayload> {
 
   const quotes = await fetchQuotes(quoteCodes);
 
+  const histockAum = etfMeta?.aumYi != null && etfMeta.aumYi > 0
+    ? etfMeta.aumYi
+    : null;
+  const histockClose =
+    etfMeta?.closePrice != null && etfMeta.closePrice > 0
+      ? etfMeta.closePrice
+      : null;
+
   return {
     code: upper,
-    name: histock.name || etfMeta?.name || upper,
+    name: histock.name || etfMeta?.name || etfQuote?.name || upper,
     holdingsDate: histock.holdingsDate,
     compareNote: histock.compareNote,
     holdings: histock.holdings,
@@ -86,13 +101,14 @@ export async function getEtfDetail(code: string): Promise<EtfDetailPayload> {
     sells,
     moneyDjDate: moneyDj.date,
     moneyDjHoldings: moneyDj.holdings,
-    aumYi: etfMeta?.aumYi ?? null,
-    closePrice: etfMeta?.closePrice ?? null,
+    aumYi: histockAum ?? aumMap[upper] ?? null,
+    closePrice: histockClose ?? etfQuote?.close ?? null,
     quotes,
     sources: [
       "HiStock（最近兩筆持倉比對）",
       "MoneyDJ（最新持股明細）",
       "證交所／櫃買盤後報價",
+      ...(aumMap[upper] != null ? ["證交所 ETF e添富（資產規模）"] : []),
     ],
     fetchedAt: new Date().toISOString(),
   };

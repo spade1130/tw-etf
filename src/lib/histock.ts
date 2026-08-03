@@ -98,6 +98,10 @@ function parseEtfTable($: cheerio.CheerioAPI): EtfSummary[] {
     if (cells.length < 6) return;
     const code = cells[1];
     if (!/^[0-9]{4,5}[AD]$/i.test(code)) return;
+    const aumYi = parseNumber(cells[4]) ?? 0;
+    const rawClose = parseNumber(cells[5]);
+    // Newly listed ETFs often show 0.00 before HiStock has real figures.
+    const closePrice = rawClose != null && rawClose > 0 ? rawClose : null;
     etfs.push({
       rank: parseNumber(cells[0]) ?? etfs.length + 1,
       code,
@@ -106,8 +110,8 @@ function parseEtfTable($: cheerio.CheerioAPI): EtfSummary[] {
         .replace(/證券投資信託股份有限公司/g, "")
         .replace(/國際證券投資信託股份有限公司/g, "")
         .trim(),
-      aumYi: parseNumber(cells[4]) ?? 0,
-      closePrice: parseNumber(cells[5]),
+      aumYi,
+      closePrice,
       listingDate: (cells[6] ?? "").replace(/（新）/g, "").trim(),
     });
   });

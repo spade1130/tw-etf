@@ -36,9 +36,11 @@ export async function fetchTwseEtfAum(
             if (n != null) aum = n;
           });
           if (aum == null) {
-            const m = html.match(
-              /資產規模\(億元\)\s*<\/p>\s*<span>([\d,.]+)<\/span>/,
-            );
+            const m =
+              html.match(
+                /資產規模\(億元\)\s*<\/p>\s*<span>([\d,.]+)<\/span>/,
+              ) ??
+              html.match(/資產規模\(億元\)[^0-9]*([\d,.]+)\s*億元/);
             aum = m ? parseNumber(m[1]) : null;
           }
           if (aum != null) out[code] = aum;
