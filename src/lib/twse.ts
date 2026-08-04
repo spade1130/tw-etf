@@ -9,6 +9,8 @@ const MIS_STOCK_INFO =
   "https://mis.twse.com.tw/stock/api/getStockInfo.jsp";
 
 const REVALIDATE = 1800;
+/** Fri close on Mon is 3 days; Fri on Tue (after Mon session) is 4 and must refresh. */
+const MAX_QUOTE_AGE_DAYS = 3;
 
 type TwseRow = {
   Date?: string;
@@ -50,6 +52,39 @@ let cache:
       map: Map<string, StockQuote>;
     }
   | null = null;
+
+function taiwanTodayUtcMs(now = new Date()): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Taipei",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const y = Number(parts.find((p) => p.type === "year")?.value);
+  const m = Number(parts.find((p) => p.type === "month")?.value);
+  const d = Number(parts.find((p) => p.type === "day")?.value);
+  return Date.UTC(y, m - 1, d);
+}
+
+/** True when day-all snapshot is older than a normal weekend gap. */
+function isQuoteAsOfStale(
+  asOf: string | null | undefined,
+  now = new Date(),
+): boolean {
+  if (!asOf) return true;
+  const m = asOf.match(/^(\d{4})\/(\d{2})\/(\d{2})$/);
+  if (!m) return true;
+  const quoteDay = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const ageDays = (taiwanTodayUtcMs(now) - quoteDay) / 86_400_000;
+  return ageDays > MAX_QUOTE_AGE_DAYS;
+}
+
+function sampleAsOf(map: Map<string, StockQuote>): string | null {
+  for (const q of map.values()) {
+    if (q.asOf) return q.asOf;
+  }
+  return null;
+}
 
 function toQuoteFromTwse(row: TwseRow): StockQuote | null {
   const code = row.Code?.trim();
@@ -154,16 +189,21 @@ async function fetchMisQuotes(
 
 async function loadAllQuotes(): Promise<Map<string, StockQuote>> {
   const now = Date.now();
-  if (cache && now - cache.at < REVALIDATE * 1000) {
+  if (
+    cache &&
+    now - cache.at < REVALIDATE * 1000 &&
+    !isQuoteAsOfStale(sampleAsOf(cache.map))
+  ) {
     return cache.map;
   }
 
   const map = new Map<string, StockQuote>();
 
   try {
+    // Avoid Next Data Cache: day-all must not stick on an old session for days.
     const res = await fetch(TWSE_DAY_ALL, {
       headers: { ...FETCH_HEADERS, Accept: "application/json" },
-      next: { revalidate: REVALIDATE },
+      cache: "no-store",
     });
     if (res.ok) {
       const rows = (await res.json()) as TwseRow[];
@@ -192,7 +232,12 @@ async function loadAllQuotes(): Promise<Map<string, StockQuote>> {
     // optional
   }
 
-  cache = { at: now, map };
+  // If the network body is still stale, do not pin it in memory for 30 minutes.
+  if (map.size && !isQuoteAsOfStale(sampleAsOf(map))) {
+    cache = { at: now, map };
+  } else {
+    cache = null;
+  }
   return map;
 }
 
@@ -201,23 +246,29 @@ export async function fetchQuotes(
 ): Promise<Record<string, StockQuote>> {
   const map = await loadAllQuotes();
   const out: Record<string, StockQuote> = {};
-  const missing: string[] = [];
+  const needMis: string[] = [];
   for (const code of codes) {
     const q = map.get(code);
-    if (q && q.close != null && q.close > 0) {
+    if (q && q.close != null && q.close > 0 && !isQuoteAsOfStale(q.asOf)) {
       out[code] = q;
     } else {
-      missing.push(code);
+      needMis.push(code);
     }
   }
 
-  if (missing.length) {
-    const mis = await fetchMisQuotes(missing);
-    for (const code of missing) {
+  if (needMis.length) {
+    const mis = await fetchMisQuotes(needMis);
+    for (const code of needMis) {
       const q = mis.get(code);
       if (q) {
         out[code] = q;
         map.set(code, q);
+      } else {
+        // Last resort: keep day-all row even if its session date looks old.
+        const fallback = map.get(code);
+        if (fallback && fallback.close != null && fallback.close > 0) {
+          out[code] = fallback;
+        }
       }
     }
   }
