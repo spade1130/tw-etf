@@ -11,6 +11,8 @@ const MIS_STOCK_INFO =
 const REVALIDATE = 1800;
 /** Fri close on Mon is 3 days; Fri on Tue (after Mon session) is 4 and must refresh. */
 const MAX_QUOTE_AGE_DAYS = 3;
+/** Regular cash session ends 13:30; after this, prefer MIS if day-all still lags. */
+const CASH_CLOSE_REFRESH_HOUR = 14;
 
 type TwseRow = {
   Date?: string;
@@ -53,20 +55,46 @@ let cache:
     }
   | null = null;
 
-function taiwanTodayUtcMs(now = new Date()): number {
+function taiwanDateParts(now = new Date()) {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Taipei",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
   }).formatToParts(now);
-  const y = Number(parts.find((p) => p.type === "year")?.value);
-  const m = Number(parts.find((p) => p.type === "month")?.value);
-  const d = Number(parts.find((p) => p.type === "day")?.value);
-  return Date.UTC(y, m - 1, d);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value;
+  return {
+    year: Number(get("year")),
+    month: Number(get("month")),
+    day: Number(get("day")),
+    weekday: get("weekday") ?? "",
+    hour: Number(get("hour")),
+    minute: Number(get("minute")),
+  };
 }
 
-/** True when day-all snapshot is older than a normal weekend gap. */
+function taiwanTodayUtcMs(now = new Date()): number {
+  const { year, month, day } = taiwanDateParts(now);
+  return Date.UTC(year, month - 1, day);
+}
+
+/** Weekday at/after the post-close refresh window (Taipei). */
+function isAfterTaiwanCashClose(now = new Date()): boolean {
+  const { weekday, hour } = taiwanDateParts(now);
+  if (weekday === "Sat" || weekday === "Sun") return false;
+  return hour >= CASH_CLOSE_REFRESH_HOUR;
+}
+
+/**
+ * True when day-all is too old to trust:
+ * - beyond a normal weekend gap, or
+ * - still on a prior calendar day after cash close (API often lags HiStock).
+ */
 function isQuoteAsOfStale(
   asOf: string | null | undefined,
   now = new Date(),
@@ -76,7 +104,10 @@ function isQuoteAsOfStale(
   if (!m) return true;
   const quoteDay = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   const ageDays = (taiwanTodayUtcMs(now) - quoteDay) / 86_400_000;
-  return ageDays > MAX_QUOTE_AGE_DAYS;
+  if (ageDays > MAX_QUOTE_AGE_DAYS) return true;
+  // Same evening bug: holdings already on today, STOCK_DAY_ALL still yesterday.
+  if (ageDays >= 1 && isAfterTaiwanCashClose(now)) return true;
+  return false;
 }
 
 function sampleAsOf(map: Map<string, StockQuote>): string | null {
@@ -260,15 +291,19 @@ export async function fetchQuotes(
     const mis = await fetchMisQuotes(needMis);
     for (const code of needMis) {
       const q = mis.get(code);
-      if (q) {
+      const fallback = map.get(code);
+      // Prefer MIS when it carries a newer session date (fixes day-all lag after close).
+      if (
+        q &&
+        (!fallback?.asOf || (q.asOf != null && q.asOf > fallback.asOf))
+      ) {
         out[code] = q;
         map.set(code, q);
-      } else {
-        // Last resort: keep day-all row even if its session date looks old.
-        const fallback = map.get(code);
-        if (fallback && fallback.close != null && fallback.close > 0) {
-          out[code] = fallback;
-        }
+      } else if (fallback && fallback.close != null && fallback.close > 0) {
+        out[code] = fallback;
+      } else if (q) {
+        out[code] = q;
+        map.set(code, q);
       }
     }
   }
